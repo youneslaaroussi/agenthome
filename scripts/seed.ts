@@ -10,11 +10,6 @@ import {
 } from "../src/db/schema";
 import { closeDb, getDb, hasDatabase } from "../src/db/client";
 
-if (!hasDatabase()) {
-  throw new Error("DATABASE_URL or POSTGRES_URL is required to seed AgentHome.");
-}
-
-const db = getDb();
 const createdAt = new Date("2026-05-31T16:00:00.000Z");
 
 const ids = {
@@ -33,160 +28,176 @@ const ids = {
   memory: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
 };
 
-await db
-  .insert(projects)
-  .values({
-    id: ids.project,
-    name: "AgentHome Demo",
-    repository: "github.com/youneslaaroussi/agenthome",
-    description: "A durable command center for AI agents, human approvals, and project memory.",
-    createdAt,
-    updatedAt: createdAt,
-  })
-  .onConflictDoNothing();
+async function main() {
+  if (!hasDatabase()) {
+    throw new Error("DATABASE_URL or POSTGRES_URL is required to seed AgentHome.");
+  }
 
-await db
-  .insert(agents)
-  .values([
-    {
-      id: ids.claude,
-      name: "Claude Builder",
-      provider: "claude-code",
-      description: "Builds scoped product changes and pauses before handoff.",
-      model: "anthropic/claude-sonnet-4",
-      createdAt,
-    },
-    {
-      id: ids.codex,
-      name: "Codex Reviewer",
-      provider: "codex",
-      description: "Reviews diffs, summarizes risk, and verifies test output.",
-      model: "openai/gpt-4o-mini",
-      createdAt,
-    },
-    {
-      id: ids.ops,
-      name: "Ops Scout",
-      provider: "custom",
-      description: "Tracks deploy health, cost, and production readiness.",
-      model: "vercel/ai-gateway",
-      createdAt,
-    },
-  ])
-  .onConflictDoNothing();
+  const db = getDb();
 
-await db
-  .insert(tasks)
-  .values([
-    {
-      id: ids.taskAudit,
-      projectId: ids.project,
-      agentId: ids.codex,
-      title: "Audit hackathon fit",
-      prompt: "Assess how AgentHome uses Vercel, Vercel Workflow, Vercel Sandbox, AI Gateway, and Aurora PostgreSQL.",
-      priority: 1,
-      status: "completed",
+  await db
+    .insert(projects)
+    .values({
+      id: ids.project,
+      name: "AgentHome Demo",
+      repository: "github.com/youneslaaroussi/agenthome",
+      description: "A durable command center for AI agents, human approvals, and project memory.",
       createdAt,
       updatedAt: createdAt,
-    },
-    {
-      id: ids.taskBuild,
-      projectId: ids.project,
+    })
+    .onConflictDoNothing();
+
+  await db
+    .insert(agents)
+    .values([
+      {
+        id: ids.claude,
+        name: "Claude Builder",
+        provider: "claude-code",
+        description: "Builds scoped product changes and pauses before handoff.",
+        model: "anthropic/claude-sonnet-4",
+        createdAt,
+      },
+      {
+        id: ids.codex,
+        name: "Codex Reviewer",
+        provider: "codex",
+        description: "Reviews diffs, summarizes risk, and verifies test output.",
+        model: "openai/gpt-4o-mini",
+        createdAt,
+      },
+      {
+        id: ids.ops,
+        name: "Ops Scout",
+        provider: "custom",
+        description: "Tracks deploy health, cost, and production readiness.",
+        model: "vercel/ai-gateway",
+        createdAt,
+      },
+    ])
+    .onConflictDoNothing();
+
+  await db
+    .insert(tasks)
+    .values([
+      {
+        id: ids.taskAudit,
+        projectId: ids.project,
+        agentId: ids.codex,
+        title: "Audit hackathon fit",
+        prompt:
+          "Assess how AgentHome uses Vercel, Vercel Workflow, Vercel Sandbox, AI Gateway, and Aurora PostgreSQL.",
+        priority: 1,
+        status: "completed",
+        createdAt,
+        updatedAt: createdAt,
+      },
+      {
+        id: ids.taskBuild,
+        projectId: ids.project,
+        agentId: ids.claude,
+        title: "Prepare demo handoff",
+        prompt: "Create a concise handoff artifact for the Devpost demo and pause for approval.",
+        priority: 1,
+        status: "blocked",
+        createdAt,
+        updatedAt: createdAt,
+      },
+    ])
+    .onConflictDoNothing();
+
+  await db
+    .insert(agentRuns)
+    .values({
+      id: ids.runBuild,
+      taskId: ids.taskBuild,
       agentId: ids.claude,
-      title: "Prepare demo handoff",
-      prompt: "Create a concise handoff artifact for the Devpost demo and pause for approval.",
-      priority: 1,
-      status: "blocked",
+      workflowRunId: "seed-workflow-run",
+      sandboxId: "seed-sandbox",
+      status: "waiting_approval",
+      approvalToken: `agenthome:approval:${ids.runBuild}`,
+      startedAt: createdAt,
       createdAt,
       updatedAt: createdAt,
-    },
-  ])
-  .onConflictDoNothing();
+    })
+    .onConflictDoNothing();
 
-await db
-  .insert(agentRuns)
-  .values({
-    id: ids.runBuild,
-    taskId: ids.taskBuild,
-    agentId: ids.claude,
-    workflowRunId: "seed-workflow-run",
-    sandboxId: "seed-sandbox",
-    status: "waiting_approval",
-    approvalToken: `agenthome:approval:${ids.runBuild}`,
-    startedAt: createdAt,
-    createdAt,
-    updatedAt: createdAt,
-  })
-  .onConflictDoNothing();
+  await db
+    .insert(runEvents)
+    .values([
+      {
+        id: ids.eventStart,
+        runId: ids.runBuild,
+        kind: "status",
+        title: "Workflow started",
+        body: "Seeded Vercel Workflow run for the AgentHome demo.",
+        metadata: { service: "vercel-workflow" },
+        createdAt,
+      },
+      {
+        id: ids.eventCommand,
+        runId: ids.runBuild,
+        kind: "command",
+        title: "Sandbox command",
+        body: "node -e <agenthome-handoff>",
+        metadata: { service: "vercel-sandbox" },
+        createdAt,
+      },
+      {
+        id: ids.eventApproval,
+        runId: ids.runBuild,
+        kind: "approval",
+        title: "Waiting on owner",
+        body: "Approve the seeded demo handoff.",
+        metadata: { service: "vercel-workflow-hook" },
+        createdAt,
+      },
+    ])
+    .onConflictDoNothing();
 
-await db
-  .insert(runEvents)
-  .values([
-    {
-      id: ids.eventStart,
+  await db
+    .insert(artifacts)
+    .values({
+      id: ids.artifact,
       runId: ids.runBuild,
-      kind: "status",
-      title: "Workflow started",
-      body: "Seeded Vercel Workflow run for the AgentHome demo.",
-      metadata: { service: "vercel-workflow" },
+      name: "agenthome-demo-handoff.md",
+      type: "markdown",
+      url: "https://vercel.com/agenthome/artifacts/agenthome-demo-handoff.md",
+      metadata: { source: "seed" },
       createdAt,
-    },
-    {
-      id: ids.eventCommand,
+    })
+    .onConflictDoNothing();
+
+  await db
+    .insert(approvals)
+    .values({
+      id: ids.approval,
       runId: ids.runBuild,
-      kind: "command",
-      title: "Sandbox command",
-      body: "node -e <agenthome-handoff>",
-      metadata: { service: "vercel-sandbox" },
+      token: `agenthome:approval:${ids.runBuild}`,
+      prompt: "Approve the seeded demo handoff.",
       createdAt,
-    },
-    {
-      id: ids.eventApproval,
+    })
+    .onConflictDoNothing();
+
+  await db
+    .insert(memoryChunks)
+    .values({
+      id: ids.memory,
+      projectId: ids.project,
       runId: ids.runBuild,
-      kind: "approval",
-      title: "Waiting on owner",
-      body: "Approve the seeded demo handoff.",
-      metadata: { service: "vercel-workflow-hook" },
+      content:
+        "AgentHome should show Aurora PostgreSQL as project memory, run ledger, approval ledger, and vector search substrate.",
+      source: "seed",
       createdAt,
-    },
-  ])
-  .onConflictDoNothing();
+    })
+    .onConflictDoNothing();
 
-await db
-  .insert(artifacts)
-  .values({
-    id: ids.artifact,
-    runId: ids.runBuild,
-    name: "agenthome-demo-handoff.md",
-    type: "markdown",
-    url: "https://vercel.com/agenthome/artifacts/agenthome-demo-handoff.md",
-    metadata: { source: "seed" },
-    createdAt,
-  })
-  .onConflictDoNothing();
+  console.log("Seeded AgentHome demo data.");
+  await closeDb();
+}
 
-await db
-  .insert(approvals)
-  .values({
-    id: ids.approval,
-    runId: ids.runBuild,
-    token: `agenthome:approval:${ids.runBuild}`,
-    prompt: "Approve the seeded demo handoff.",
-    createdAt,
-  })
-  .onConflictDoNothing();
-
-await db
-  .insert(memoryChunks)
-  .values({
-    id: ids.memory,
-    projectId: ids.project,
-    runId: ids.runBuild,
-    content: "AgentHome should show Aurora PostgreSQL as project memory, run ledger, approval ledger, and vector search substrate.",
-    source: "seed",
-    createdAt,
-  })
-  .onConflictDoNothing();
-
-console.log("Seeded AgentHome demo data.");
-await closeDb();
+main().catch(async (error) => {
+  console.error(error);
+  await closeDb();
+  process.exit(1);
+});
